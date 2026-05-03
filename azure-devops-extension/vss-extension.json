@@ -1,0 +1,81 @@
+{
+  "manifestVersion": 1,
+  "id": "ai-pr-reviewer",
+  "name": "AI Pull Request Reviewer",
+  "version": "1.0.0",
+  "publisher": "YOUR_PUBLISHER_ID",
+  "description": "AI-powered code review: instant PR summaries, bug detection, and security checks — right inside Azure DevOps.",
+  "public": true,
+  "categories": ["Azure Repos"],
+  "tags": ["pull request", "code review", "AI", "Claude", "automation"],
+  "targets": [
+    {
+      "id": "Microsoft.VisualStudio.Services"
+    }
+  ],
+  "icons": {
+    "default": "images/icon.png"
+  },
+  "files": [
+    {
+      "path": "dist",
+      "addressable": true
+    },
+    {
+      "path": "images",
+      "addressable": true
+    },
+    {
+      "path": "node_modules/azure-devops-ui/fabric-icons",
+      "addressable": true,
+      "packagePath": "fabric-icons"
+    }
+  ],
+  "content": {
+    "details": {
+      "path": "MARKETPLACE.md"
+    }
+  },
+  "links": {
+    "support": {
+      "uri": "https://github.com/YOUR_GITHUB/ai-pr-reviewer/issues"
+    },
+    "privacypolicy": {
+      "uri": "https://YOUR_SITE/privacy"
+    },
+    "license": {
+      "uri": "https://YOUR_SITE/terms"
+    }
+  },
+  "scopes": [
+    "vso.code",
+    "vso.code_write",
+    "vso.build",
+    "vso.project"
+  ],
+  "contributions": [
+    {
+      "id": "pr-review-hub",
+      "type": "ms.vss-web.tab",
+      "description": "AI Review tab on Pull Requests",
+      "targets": ["ms.vss-code-web.pr-tabs"],
+      "properties": {
+        "name": "AI Review",
+        "uri": "dist/hub/index.html",
+        "order": 100,
+        "dynamic": true
+      }
+    },
+    {
+      "id": "pr-review-settings-hub",
+      "type": "ms.vss-web.hub",
+      "description": "Configure AI PR Reviewer settings",
+      "targets": ["ms.vss-web.project-admin-hub-group"],
+      "properties": {
+        "name": "AI PR Reviewer",
+        "uri": "dist/settings/index.html",
+        "order": 100
+      }
+    }
+  ]
+}

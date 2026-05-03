@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI PR Reviewer — Preview</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f3f2f1;
+      min-height: 100vh;
+    }
+
+    /* Fake Azure DevOps chrome */
+    .ado-topbar {
+      background: #0078d4;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 16px;
+    }
+    .ado-topbar-logo {
+      color: white;
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ado-topbar-logo svg { opacity: 0.9; }
+    .ado-topbar-breadcrumb {
+      color: rgba(255,255,255,0.7);
+      font-size: 13px;
+    }
+    .ado-topbar-breadcrumb span { color: white; }
+
+    .ado-sidebar {
+      width: 48px;
+      background: #323130;
+      position: fixed;
+      top: 48px;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px 0;
+      gap: 4px;
+    }
+    .ado-sidebar-icon {
+      width: 36px; height: 36px;
+      border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      color: rgba(255,255,255,0.6);
+      cursor: pointer;
+      font-size: 16px;
+    }
+    .ado-sidebar-icon:hover { background: rgba(255,255,255,0.1); }
+    .ado-sidebar-icon.active { background: #0078d4; color: white; }
+
+    .ado-main {
+      margin-left: 48px;
+      margin-top: 48px;
+      display: flex;
+      flex-direction: column;
+      min-height: calc(100vh - 48px);
+    }
+
+    .pr-header {
+      background: white;
+      border-bottom: 1px solid #edebe9;
+      padding: 20px 28px 0;
+    }
+    .pr-title-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .pr-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #107c10;
+      color: white;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 12px;
+      white-space: nowrap;
+      margin-top: 4px;
+    }
+    .pr-title { font-size: 20px; font-weight: 600; color: #323130; }
+    .pr-meta { font-size: 13px; color: #605e5c; margin-bottom: 16px; }
+    .pr-meta a { color: #0078d4; text-decoration: none; }
+
+    .pr-tabs {
+      display: flex;
+      gap: 0;
+      border-bottom: none;
+    }
+    .pr-tab {
+      padding: 10px 18px;
+      font-size: 14px;
+      color: #605e5c;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .pr-tab:hover { color: #323130; background: #f3f2f1; }
+    .pr-tab.active {
+      color: #0078d4;
+      border-bottom-color: #0078d4;
+      font-weight: 600;
+    }
+
+    .pr-content {
+      padding: 0 28px;
+      background: white;
+      flex: 1;
+    }
+
+    /* State switcher (demo-only) */
+    .demo-switcher {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #323130;
+      border-radius: 8px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 1000;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+    .demo-switcher-label {
+      color: rgba(255,255,255,0.5);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .demo-btn {
+      padding: 7px 14px;
+      border-radius: 4px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .demo-btn.active { background: #0078d4; color: white; }
+    .demo-btn:not(.active) { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); }
+    .demo-btn:hover:not(.active) { background: rgba(255,255,255,0.2); }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<!-- Azure DevOps top bar -->
+<div class="ado-topbar">
+  <div class="ado-topbar-logo">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path d="M0 14.25V5.5L7.5 0l7 4.75V2.5H17v4.25l-9.5 6v3.5L3 18.5 0 14.25z" fill="white"/>
+      <path d="M17 6.75L7.5 12.75v3.5l3.25 2.25L20 13V8.75L17 6.75z" fill="white" opacity="0.7"/>
+    </svg>
+    Azure DevOps
+  </div>
+  <div class="ado-topbar-breadcrumb">
+    AcmeCorp / <span>backend-api</span> / Pull requests / <span>#247</span>
+  </div>
+</div>
+
+<!-- Sidebar -->
+<div class="ado-sidebar">
+  <div class="ado-sidebar-icon">📋</div>
+  <div class="ado-sidebar-icon">📦</div>
+  <div class="ado-sidebar-icon active">🔀</div>
+  <div class="ado-sidebar-icon">🚀</div>
+  <div class="ado-sidebar-icon">🧪</div>
+</div>
+
+<!-- Main content -->
+<div class="ado-main">
+  <!-- PR header -->
+  <div class="pr-header">
+    <div class="pr-title-row">
+      <div class="pr-status-badge">
+        <span>●</span> Active
+      </div>
+      <div class="pr-title">feat: add payment processing with Stripe + webhook handler</div>
+    </div>
+    <div class="pr-meta">
+      <a href="#">james.wilson</a> wants to merge 14 commits into
+      <strong>main</strong> from <strong>feature/stripe-payments</strong> ·
+      Requested reviewers: <a href="#">sarah.chen</a>, <a href="#">dev-team</a>
+    </div>
+    <div class="pr-tabs">
+      <div class="pr-tab">Overview</div>
+      <div class="pr-tab">Files (14)</div>
+      <div class="pr-tab">Commits (14)</div>
+      <div class="pr-tab">Updates</div>
+      <div class="pr-tab active">AI Review ✨</div>
+    </div>
+  </div>
+
+  <!-- Extension content (React renders here) -->
+  <div class="pr-content">
+    <div id="root"></div>
+  </div>
+</div>
+
+<!-- Demo state switcher -->
+<div class="demo-switcher">
+  <div class="demo-switcher-label">Preview state</div>
+  <button class="demo-btn" id="btn-idle">Idle</button>
+  <button class="demo-btn" id="btn-loading">Loading</button>
+  <button class="demo-btn active" id="btn-results">Results</button>
+  <button class="demo-btn" id="btn-upgrade">Upgrade prompt</button>
+  <button class="demo-btn" id="btn-settings">Settings page</button>
+</div>
+
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+// ─── Shared styles ──────────────────────────────────────────────────────────
+
+const SEVERITY_COLOR = {
+  critical: "#d73a49",
+  warning: "#e36209",
+  suggestion: "#0366d6",
+  info: "#6a737d",
+};
+const SEVERITY_LABEL = {
+  critical: "Critical",
+  warning: "Warning",
+  suggestion: "Suggestion",
+  info: "Info",
+};
+const RISK_COLOR = { low: "#107c10", medium: "#e36209", high: "#d73a49" };
+const RISK_BG   = { low: "#f0fff4", medium: "#fff8f0", high: "#fff0f0" };
+
+// ─── Mock data ───────────────────────────────────────────────────────────────
+
+const MOCK_REVIEW = {
+  summary: "This PR adds Stripe payment processing and a webhook handler. The implementation is mostly solid but has a critical security issue: the raw Stripe webhook body isn't being validated against the Stripe signature before parsing, which allows attackers to forge payment events. There are also a couple of minor issues around error handling and a hardcoded API key in a test file.",
+  riskLevel: "high",
+  stats: { filesChanged: 14, linesAdded: 487, linesRemoved: 23 },
+  positives: [
+    "Good use of idempotency keys on Stripe charge creation — prevents duplicate charges",
+    "Webhook handler correctly handles all relevant Stripe event types",
+    "Payment amounts are stored in pence (integer), avoiding floating-point rounding bugs",
+  ],
+  comments: [
+    {
+      filePath: "src/webhooks/stripe.ts",
+      lineNumber: 18,
+      severity: "critical",
+      category: "security",
+      message: "Stripe webhook payload is parsed as JSON before verifying the signature. An attacker can send a forged payload to trigger fraudulent payment confirmations.",
+      suggestion: "Use stripe.webhooks.constructEvent(rawBody, sig, secret) with the raw request body (Buffer), not the parsed JSON. Set express.raw({ type: 'application/json' }) on this route.",
+    },
+    {
+      filePath: "src/webhooks/stripe.ts",
+      lineNumber: 42,
+      severity: "warning",
+      category: "bug",
+      message: "If the database update throws after a successful Stripe charge, the order will be charged but never fulfilled. The customer pays but receives nothing.",
+      suggestion: "Wrap the charge and DB update in a try/catch. On DB failure, issue a Stripe refund via stripe.refunds.create({ charge: chargeId }) before re-throwing.",
+    },
+    {
+      filePath: "src/config/stripe.ts",
+      lineNumber: 3,
+      severity: "critical",
+      category: "security",
+      message: "Stripe secret key is hardcoded: sk_test_REDACTED_EXAMPLE_KEY. Even test keys should never be committed to source control.",
+      suggestion: "Use process.env.STRIPE_SECRET_KEY and add a .env.example entry. Add sk_test_ and sk_live_ patterns to .gitignore or a pre-commit hook.",
+    },
+    {
+      filePath: "src/payments/charge.ts",
+      lineNumber: 67,
+      severity: "warning",
+      category: "performance",
+      message: "Customer lookup runs inside a loop over order items — this causes N+1 database queries when processing bulk orders.",
+      suggestion: "Fetch all unique customer IDs in one query before the loop: const customers = await db.customers.findMany({ where: { id: { in: customerIds } } })",
+    },
+    {
+      filePath: "src/payments/charge.ts",
+      lineNumber: 89,
+      severity: "suggestion",
+      category: "maintainability",
+      message: "The charge creation function is 94 lines long and handles validation, charging, and notification in one block. This makes it hard to test individual steps.",
+      suggestion: "Split into validatePaymentInput(), createStripeCharge(), and notifyOrderFulfilled() — each independently testable.",
+    },
+    {
+      filePath: "src/payments/refund.ts",
+      lineNumber: 12,
+      severity: "suggestion",
+      category: "bug",
+      message: "Refunds default to the full charge amount with no guard against double-refunding. If called twice for the same order, Stripe will return an error rather than a silent no-op.",
+      suggestion: "Check order.refundedAt before issuing a refund and store the Stripe refund ID to detect duplicates.",
+    },
+    {
+      filePath: "src/utils/currency.ts",
+      lineNumber: 5,
+      severity: "info",
+      category: "style",
+      message: "formatCurrency returns a string but the function name doesn't make that clear. Consider formatCurrencyString or toCurrencyString.",
+    },
+  ],
+  reviewedAt: new Date().toISOString(),
+};
+
+// ─── Badge components ────────────────────────────────────────────────────────
+
+function SeverityBadge({ severity }) {
+  return (
+    <span style={{
+      display: "inline-block",
+      padding: "2px 9px",
+      borderRadius: 3,
+      fontSize: 11,
+      fontWeight: 700,
+      color: "#fff",
+      background: SEVERITY_COLOR[severity],
+      marginRight: 6,
+      textTransform: "uppercase",
+      letterSpacing: "0.3px",
+    }}>
+      {SEVERITY_LABEL[severity]}
+    </span>
+  );
+}
+
+function CategoryBadge({ category }) {
+  return (
+    <span style={{
+      display: "inline-block",
+      padding: "2px 9px",
+      borderRadius: 3,
+      fontSize: 11,
+      color: "#323130",
+      background: "#f3f2f1",
+      border: "1px solid #edebe9",
+      textTransform: "capitalize",
+    }}>
+      {category}
+    </span>
+  );
+}
+
+// ─── Comment card ────────────────────────────────────────────────────────────
+
+function CommentCard({ comment }) {
+  const [expanded, setExpanded] = useState(comment.severity === "critical");
+  return (
+    <div
+      onClick={() => setExpanded(e => !e)}
+      style={{
+        border: "1px solid #edebe9",
+        borderLeft: `4px solid ${SEVERITY_COLOR[comment.severity]}`,
+        borderRadius: 4,
+        marginBottom: 8,
+        cursor: "pointer",
+        transition: "box-shadow 0.15s",
+        background: expanded ? "#fff" : "#fafafa",
+      }}
+    >
+      <div style={{ padding: "10px 14px", display: "flex", alignItems: "center", gap: 8 }}>
+        <SeverityBadge severity={comment.severity} />
+        <CategoryBadge category={comment.category} />
+        <code style={{ fontSize: 12, color: "#605e5c", marginLeft: "auto", fontFamily: "Consolas, monospace" }}>
+          {comment.filePath}:{comment.lineNumber}
+        </code>
+        <span style={{ color: "#605e5c", fontSize: 13, marginLeft: 8 }}>
+          {expanded ? "▲" : "▼"}
+        </span>
+      </div>
+      {expanded && (
+        <div style={{ padding: "0 14px 14px" }}>
+          <p style={{ fontSize: 14, color: "#323130", lineHeight: 1.6, marginBottom: comment.suggestion ? 10 : 0 }}>
+            {comment.message}
+          </p>
+          {comment.suggestion && (
+            <div style={{
+              background: "#f3f2f1",
+              border: "1px solid #edebe9",
+              borderRadius: 4,
+              padding: "10px 14px",
+              fontFamily: "Consolas, monospace",
+              fontSize: 13,
+              color: "#323130",
+              lineHeight: 1.5,
+            }}>
+              <div style={{ color: "#605e5c", fontSize: 11, fontFamily: "sans-serif", fontWeight: 600, marginBottom: 6, textTransform: "uppercase" }}>
+                Suggested fix
+              </div>
+              {comment.suggestion}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Results view ────────────────────────────────────────────────────────────
+
+function ReviewResults({ result, onPostComments }) {
+  const [filter, setFilter] = useState("all");
+  const counts = result.comments.reduce(
+    (acc, c) => ({ ...acc, [c.severity]: (acc[c.severity] || 0) + 1 }),
+    {}
+  );
+  const filtered = filter === "all" ? result.comments : result.comments.filter(c => c.severity === filter);
+
+  return (
+    <div style={{ padding: "20px 0 40px" }}>
+      {/* Summary row */}
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "auto 1px auto 1px auto 1px auto 1fr",
+        gap: 0,
+        alignItems: "center",
+        padding: "16px 20px",
+        background: RISK_BG[result.riskLevel],
+        border: `1px solid ${RISK_COLOR[result.riskLevel]}33`,
+        borderRadius: 6,
+        marginBottom: 20,
+      }}>
+        <div style={{ paddingRight: 24 }}>
+          <div style={{ fontSize: 11, color: "#605e5c", textTransform: "uppercase", fontWeight: 700, marginBottom: 4, letterSpacing: "0.5px" }}>Risk Level</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: RISK_COLOR[result.riskLevel], textTransform: "capitalize" }}>
+            {result.riskLevel}
+          </div>
+        </div>
+        <div style={{ background: "#edebe9", alignSelf: "stretch", margin: "0 24px 0 0" }} />
+        <div style={{ paddingRight: 24 }}>
+          <div style={{ fontSize: 11, color: "#605e5c", textTransform: "uppercase", fontWeight: 700, marginBottom: 4, letterSpacing: "0.5px" }}>Files</div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: "#323130" }}>{result.stats.filesChanged}</div>
+        </div>
+        <div style={{ background: "#edebe9", alignSelf: "stretch", margin: "0 24px 0 0" }} />
+        <div style={{ paddingRight: 24 }}>
+          <div style={{ fontSize: 11, color: "#605e5c", textTransform: "uppercase", fontWeight: 700, marginBottom: 4, letterSpacing: "0.5px" }}>Changes</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>
+            <span style={{ color: "#107c10" }}>+{result.stats.linesAdded}</span>
+            {" / "}
+            <span style={{ color: "#d73a49" }}>-{result.stats.linesRemoved}</span>
+          </div>
+        </div>
+        <div style={{ background: "#edebe9", alignSelf: "stretch", margin: "0 24px 0 0" }} />
+        <div style={{ paddingRight: 24 }}>
+          <div style={{ fontSize: 11, color: "#605e5c", textTransform: "uppercase", fontWeight: 700, marginBottom: 4, letterSpacing: "0.5px" }}>Issues</div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: "#323130" }}>{result.comments.length}</div>
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <button
+            onClick={onPostComments}
+            style={{
+              padding: "8px 18px", background: "#0078d4", color: "#fff",
+              border: "none", borderRadius: 4, fontSize: 13, fontWeight: 600, cursor: "pointer",
+            }}>
+            Post to PR
+          </button>
+          <button style={{
+            padding: "8px 14px", background: "white", color: "#323130",
+            border: "1px solid #8a8886", borderRadius: 4, fontSize: 13, cursor: "pointer",
+          }}>
+            Re-review
+          </button>
+        </div>
+      </div>
+
+      {/* Summary text */}
+      <div style={{
+        padding: "16px 20px",
+        background: "white",
+        border: "1px solid #edebe9",
+        borderRadius: 6,
+        marginBottom: 20,
+        lineHeight: 1.7,
+        fontSize: 14,
+        color: "#323130",
+      }}>
+        <div style={{ fontSize: 12, color: "#605e5c", fontWeight: 700, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+          Summary
+        </div>
+        {result.summary}
+      </div>
+
+      {/* Positives */}
+      <div style={{
+        padding: "16px 20px",
+        background: "#f0fff4",
+        border: "1px solid #c3e6cb",
+        borderRadius: 6,
+        marginBottom: 20,
+      }}>
+        <div style={{ fontSize: 12, color: "#155724", fontWeight: 700, marginBottom: 10, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+          ✅ What looks good
+        </div>
+        <ul style={{ paddingLeft: 18 }}>
+          {result.positives.map((p, i) => (
+            <li key={i} style={{ fontSize: 14, color: "#155724", marginBottom: 5, lineHeight: 1.5 }}>{p}</li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Filter bar */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 14, alignItems: "center", flexWrap: "wrap" }}>
+        <span style={{ fontSize: 12, color: "#605e5c", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.4px" }}>Filter:</span>
+        {["all", "critical", "warning", "suggestion", "info"].map(sev => {
+          const count = sev === "all" ? result.comments.length : (counts[sev] || 0);
+          if (sev !== "all" && count === 0) return null;
+          const active = filter === sev;
+          const color = sev === "all" ? "#0078d4" : SEVERITY_COLOR[sev];
+          return (
+            <button key={sev} onClick={() => setFilter(sev)} style={{
+              padding: "4px 14px",
+              borderRadius: 20,
+              border: `1px solid ${active ? color : "#edebe9"}`,
+              background: active ? color : "white",
+              color: active ? "white" : "#323130",
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: "pointer",
+              textTransform: "capitalize",
+            }}>
+              {sev === "all" ? "All" : SEVERITY_LABEL[sev]} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Comment cards */}
+      <div>
+        {filtered.map((comment, i) => <CommentCard key={i} comment={comment} />)}
+      </div>
+
+      <div style={{ fontSize: 11, color: "#a19f9d", marginTop: 20, textAlign: "right" }}>
+        Reviewed by AI PR Reviewer · {new Date(result.reviewedAt).toLocaleString()}
+      </div>
+    </div>
+  );
+}
+
+// ─── Idle state ───────────────────────────────────────────────────────────────
+
+function IdleView({ onStart }) {
+  return (
+    <div style={{ textAlign: "center", padding: "70px 20px" }}>
+      <div style={{ fontSize: 56, marginBottom: 20 }}>🤖</div>
+      <h2 style={{ fontSize: 22, fontWeight: 700, color: "#323130", marginBottom: 10 }}>
+        AI Pull Request Review
+      </h2>
+      <p style={{ color: "#605e5c", fontSize: 15, marginBottom: 28, maxWidth: 420, margin: "0 auto 28px", lineHeight: 1.6 }}>
+        Get an instant code review — bug detection, security checks,
+        performance hints, and a plain-English summary.
+      </p>
+      <button onClick={onStart} style={{
+        padding: "11px 28px",
+        background: "#0078d4",
+        color: "#fff",
+        border: "none",
+        borderRadius: 4,
+        fontSize: 15,
+        fontWeight: 600,
+        cursor: "pointer",
+      }}>
+        Start AI Review
+      </button>
+      <div style={{ marginTop: 16, fontSize: 12, color: "#a19f9d" }}>
+        Uses 1 of your 10 free reviews this month
+      </div>
+    </div>
+  );
+}
+
+// ─── Loading state ────────────────────────────────────────────────────────────
+
+function LoadingView() {
+  const [step, setStep] = useState(0);
+  const steps = [
+    "Fetching pull request diff…",
+    "Analysing 14 changed files…",
+    "Checking for security issues…",
+    "Generating review summary…",
+  ];
+  useEffect(() => {
+    const t = setInterval(() => setStep(s => (s + 1) % steps.length), 1800);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div style={{ textAlign: "center", padding: "70px 20px" }}>
+      <div style={{
+        width: 44, height: 44,
+        border: "3px solid #edebe9",
+        borderTop: "3px solid #0078d4",
+        borderRadius: "50%",
+        animation: "spin 0.8s linear infinite",
+        margin: "0 auto 24px",
+      }} />
+      <p style={{ color: "#605e5c", fontSize: 15, transition: "opacity 0.3s" }}>
+        {steps[step]}
+      </p>
+      <div style={{ color: "#a19f9d", fontSize: 12, marginTop: 8 }}>This usually takes 5–10 seconds</div>
+    </div>
+  );
+}
+
+// ─── Upgrade prompt ───────────────────────────────────────────────────────────
+
+function UpgradeView() {
+  return (
+    <div style={{ padding: "28px 0" }}>
+      <div style={{
+        padding: "20px 24px",
+        background: "#fff4ce",
+        border: "1px solid #f7d154",
+        borderRadius: 6,
+        marginBottom: 24,
+      }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "#323130", marginBottom: 6 }}>
+          You've used all 10 free reviews this month
+        </div>
+        <div style={{ fontSize: 14, color: "#605e5c" }}>
+          Upgrade to Pro to keep reviewing — 500 reviews/month, auto-review on PR creation,
+          and inline comments posted directly to the PR.
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, maxWidth: 580 }}>
+        {[
+          { name: "Pro", price: "£8", per: "/user/month", reviews: "500 reviews/month", features: ["Auto-review on PR create", "Post inline comments", "All severity levels", "Email support"], highlight: false },
+          { name: "Team", price: "£50", per: "/org/month", reviews: "5,000 reviews/month", features: ["Everything in Pro", "Unlimited users", "Priority support", "Custom API endpoint"], highlight: true },
+        ].map(plan => (
+          <div key={plan.name} style={{
+            border: plan.highlight ? "2px solid #0078d4" : "1px solid #edebe9",
+            borderRadius: 8,
+            padding: "20px",
+            background: "white",
+            position: "relative",
+          }}>
+            {plan.highlight && (
+              <div style={{
+                position: "absolute", top: -12, left: "50%", transform: "translateX(-50%)",
+                background: "#0078d4", color: "white", fontSize: 11, fontWeight: 700,
+                padding: "3px 12px", borderRadius: 12, textTransform: "uppercase", whiteSpace: "nowrap",
+              }}>
+                Most popular
+              </div>
+            )}
+            <div style={{ fontSize: 18, fontWeight: 700, color: "#323130", marginBottom: 4 }}>{plan.name}</div>
+            <div style={{ marginBottom: 12 }}>
+              <span style={{ fontSize: 28, fontWeight: 800, color: "#0078d4" }}>{plan.price}</span>
+              <span style={{ fontSize: 13, color: "#605e5c" }}>{plan.per}</span>
+            </div>
+            <div style={{ fontSize: 13, color: "#605e5c", marginBottom: 14 }}>{plan.reviews}</div>
+            <ul style={{ paddingLeft: 0, listStyle: "none", marginBottom: 18 }}>
+              {plan.features.map((f, i) => (
+                <li key={i} style={{ fontSize: 13, color: "#323130", marginBottom: 6, display: "flex", gap: 8 }}>
+                  <span style={{ color: "#107c10" }}>✓</span> {f}
+                </li>
+              ))}
+            </ul>
+            <button style={{
+              width: "100%",
+              padding: "9px",
+              background: plan.highlight ? "#0078d4" : "white",
+              color: plan.highlight ? "white" : "#0078d4",
+              border: `1px solid ${plan.highlight ? "#0078d4" : "#0078d4"}`,
+              borderRadius: 4,
+              fontSize: 14,
+              fontWeight: 600,
+              cursor: "pointer",
+            }}>
+              Upgrade to {plan.name}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Settings page ────────────────────────────────────────────────────────────
+
+function SettingsView() {
+  const [saved, setSaved] = useState(false);
+  const [apiKey, setApiKey] = useState("aipr_7f3a9b2c1d4e5f6a");
+  const [autoReview, setAutoReview] = useState(true);
+  const [postComments, setPostComments] = useState(false);
+  const [threshold, setThreshold] = useState("all");
+
+  const fieldStyle = { marginBottom: 22 };
+  const labelStyle = { display: "block", fontSize: 13, fontWeight: 600, color: "#323130", marginBottom: 6 };
+  const inputStyle = {
+    width: "100%", padding: "7px 10px", border: "1px solid #8a8886",
+    borderRadius: 4, fontSize: 14, color: "#323130", outline: "none",
+  };
+  const hintStyle = { fontSize: 12, color: "#605e5c", marginTop: 4 };
+
+  return (
+    <div style={{ padding: "28px 0 40px", maxWidth: 540 }}>
+      <h2 style={{ fontSize: 18, fontWeight: 700, color: "#323130", marginBottom: 4 }}>AI PR Reviewer — Settings</h2>
+      <p style={{ fontSize: 14, color: "#605e5c", marginBottom: 28 }}>Configure your AI review preferences for this project.</p>
+
+      <div style={fieldStyle}>
+        <label style={labelStyle}>API Key</label>
+        <input type="password" style={inputStyle} value={apiKey} onChange={e => { setApiKey(e.target.value); setSaved(false); }} />
+        <p style={hintStyle}>Get your API key at <a href="#" style={{ color: "#0078d4" }}>ai-pr-reviewer.com/dashboard</a></p>
+      </div>
+
+      <div style={fieldStyle}>
+        <label style={labelStyle}>Plan</label>
+        <div style={{
+          display: "inline-flex", alignItems: "center", gap: 8,
+          padding: "6px 14px", background: "#f0fff4", border: "1px solid #c3e6cb",
+          borderRadius: 4, fontSize: 13, color: "#155724", fontWeight: 600,
+        }}>
+          <span>●</span> Pro Plan — 500 reviews/month · 412 remaining
+        </div>
+      </div>
+
+      <div style={{ ...fieldStyle, display: "flex", gap: 10, alignItems: "center" }}>
+        <input id="auto" type="checkbox" checked={autoReview}
+          onChange={e => { setAutoReview(e.target.checked); setSaved(false); }}
+          style={{ width: 16, height: 16, cursor: "pointer", accentColor: "#0078d4" }} />
+        <div>
+          <label htmlFor="auto" style={{ ...labelStyle, marginBottom: 0, cursor: "pointer" }}>
+            Auto-review new pull requests
+          </label>
+          <p style={hintStyle}>AI review starts automatically when a PR is created</p>
+        </div>
+      </div>
+
+      <div style={{ ...fieldStyle, display: "flex", gap: 10, alignItems: "center" }}>
+        <input id="post" type="checkbox" checked={postComments}
+          onChange={e => { setPostComments(e.target.checked); setSaved(false); }}
+          style={{ width: 16, height: 16, cursor: "pointer", accentColor: "#0078d4" }} />
+        <div>
+          <label htmlFor="post" style={{ ...labelStyle, marginBottom: 0, cursor: "pointer" }}>
+            Automatically post review comments to PR
+          </label>
+          <p style={hintStyle}>Critical and warning issues are posted as PR threads</p>
+        </div>
+      </div>
+
+      <div style={fieldStyle}>
+        <label style={labelStyle}>Minimum severity to display</label>
+        <select style={inputStyle} value={threshold} onChange={e => { setThreshold(e.target.value); setSaved(false); }}>
+          <option value="all">All (Info, Suggestion, Warning, Critical)</option>
+          <option value="warning">Warning and above</option>
+          <option value="critical">Critical only</option>
+        </select>
+      </div>
+
+      {saved && (
+        <div style={{ padding: "10px 14px", background: "#f0fff4", border: "1px solid #c3e6cb", borderRadius: 4, color: "#155724", fontSize: 13, marginBottom: 16 }}>
+          Settings saved.
+        </div>
+      )}
+
+      <button onClick={() => setSaved(true)} style={{
+        padding: "9px 22px", background: "#0078d4", color: "#fff",
+        border: "none", borderRadius: 4, fontSize: 14, fontWeight: 600, cursor: "pointer",
+      }}>
+        Save Settings
+      </button>
+    </div>
+  );
+}
+
+// ─── Root app ─────────────────────────────────────────────────────────────────
+
+function App() {
+  const [view, setView] = useState("results");
+  const [postDone, setPostDone] = useState(false);
+
+  // Wire up demo buttons
+  useEffect(() => {
+    const buttons = {
+      "btn-idle": "idle",
+      "btn-loading": "loading",
+      "btn-results": "results",
+      "btn-upgrade": "upgrade",
+      "btn-settings": "settings",
+    };
+    const handlers = {};
+    for (const [id, v] of Object.entries(buttons)) {
+      handlers[id] = () => {
+        setView(v);
+        setPostDone(false);
+        document.querySelectorAll(".demo-btn").forEach(b => b.classList.remove("active"));
+        document.getElementById(id)?.classList.add("active");
+      };
+      document.getElementById(id)?.addEventListener("click", handlers[id]);
+    }
+    return () => {
+      for (const [id, fn] of Object.entries(handlers)) {
+        document.getElementById(id)?.removeEventListener("click", fn);
+      }
+    };
+  }, []);
+
+  return (
+    <div>
+      {view === "idle"     && <IdleView onStart={() => setView("loading")} />}
+      {view === "loading"  && <LoadingView />}
+      {view === "results"  && (
+        <>
+          {postDone && (
+            <div style={{ margin: "20px 0 0", padding: "10px 16px", background: "#f0fff4", border: "1px solid #c3e6cb", borderRadius: 4, fontSize: 13, color: "#155724", fontWeight: 600 }}>
+              ✓ 3 review threads posted to this pull request.
+            </div>
+          )}
+          <ReviewResults result={MOCK_REVIEW} onPostComments={() => setPostDone(true)} />
+        </>
+      )}
+      {view === "upgrade"  && <UpgradeView />}
+      {view === "settings" && <SettingsView />}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

@@ -28,6 +28,8 @@ stylesheets:
 nav:
 
   - search: true
+  - label: BTC Trader
+    page: bitcoin-trader.mdx
 
 footer:
   copyrightText: Copyright © Pxp Financial 2021. All right reserved.
